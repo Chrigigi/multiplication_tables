@@ -240,7 +240,7 @@ body{font-family:'Nunito',sans-serif;background:var(--page-bg);
     <div id="panel-mixed">
       <div class="card">
         <div class="mixed-badge">
-          🎲 <span id="mixed-desc">Zufällige Aufgaben aus dem ganzen 1×1 (1–12)</span><br>
+          🎲 <span id="mixed-desc">Zufällige Aufgaben aus dem ganzen 1×1 (1–11)</span><br>
           <span style="font-size:.75rem;opacity:.8;">Keine Aufgabe wiederholt sich im gleichen Durchgang</span>
         </div>
       </div>
@@ -405,7 +405,7 @@ const OP_LABEL = {mul:'Mal', div:'Geteilt', both:'Mal & Geteilt'};
 // ─── Init ─────────────────────────────────────────────
 window.onload = () => {
   const g = document.getElementById('reihen-grid');
-  for (let i = 1; i <= 12; i++) {
+  for (let i = 1; i <= 11; i++) {
     const b = document.createElement('button');
     b.className = 'r-btn'; b.id = 'btn-r'+i;
     b.textContent = i+'er';
@@ -481,9 +481,9 @@ function selectOp(o) {
   G.op = o;
   ['mul','div','both'].forEach(k => document.getElementById('op-'+k).classList.toggle('active', k===o));
   document.getElementById('mixed-desc').textContent =
-    o==='mul' ? 'Zufällige Aufgaben aus dem ganzen 1×1 (1–12)' :
-    o==='div' ? 'Zufällige Geteilt-Aufgaben aus dem ganzen 1×1 (1–12)' :
-                'Zufällige Mal- und Geteilt-Aufgaben aus dem ganzen 1×1 (1–12)';
+    o==='mul' ? 'Zufällige Aufgaben aus dem ganzen 1×1 (1–11)' :
+    o==='div' ? 'Zufällige Geteilt-Aufgaben aus dem ganzen 1×1 (1–11)' :
+                'Zufällige Mal- und Geteilt-Aufgaben aus dem ganzen 1×1 (1–11)';
   refreshHS();
 }
 
@@ -495,10 +495,10 @@ function rand(a,b){ return Math.floor(Math.random()*(b-a+1))+a; }
 function genPair() {
   const op = G.op==='both' ? (Math.random()<.5?'mul':'div') : G.op;
   let a, b;
-  if (G.modus==='mixed') { a=rand(1,12); b=rand(1,12); }
+  if (G.modus==='mixed') { a=rand(1,11); b=rand(1,11); }
   else {
     const arr=[...G.selectedReihen];
-    a=arr[rand(0,arr.length-1)]; b=rand(1,12);
+    a=arr[rand(0,arr.length-1)]; b=rand(1,11);
   }
   // Reihe + Geteilt: the chosen Reihe is the divisor (a), so no swapping there
   if (op==='div') {
