@@ -240,7 +240,7 @@ body{font-family:'Nunito',sans-serif;background:var(--page-bg);
     <div id="panel-mixed">
       <div class="card">
         <div class="mixed-badge">
-          🎲 Zufällige Aufgaben aus dem ganzen 1×1 (1–12)<br>
+          🎲 <span id="mixed-desc">Zufällige Aufgaben aus dem ganzen 1×1 (1–12)</span><br>
           <span style="font-size:.75rem;opacity:.8;">Keine Aufgabe wiederholt sich im gleichen Durchgang</span>
         </div>
       </div>
@@ -251,6 +251,15 @@ body{font-family:'Nunito',sans-serif;background:var(--page-bg);
         <div class="card-label">📚 Reihen wählen (Mehrfachauswahl möglich)</div>
         <div class="reihen-grid" id="reihen-grid"></div>
         <div class="sel-hint" id="sel-hint">Keine Reihe gewählt</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-label">🧮 Rechenart</div>
+      <div class="mode-row">
+        <button class="mode-btn active" id="op-mul"  onclick="selectOp('mul')">✖ Mal</button>
+        <button class="mode-btn"        id="op-div"  onclick="selectOp('div')">➗ Geteilt</button>
+        <button class="mode-btn"        id="op-both" onclick="selectOp('both')">🔀 Beides</button>
       </div>
     </div>
 
@@ -368,6 +377,7 @@ let G = {
   modus: 'mixed',
   selectedReihen: new Set(),
   mode: 'mc',
+  op: 'mul',          // 'mul' | 'div' | 'both'
   questions:[], qIdx:0, totalQ:TOTAL,
   ptsBase:0, ptsTime:0, ptsSerie:0,
   streak:0,
@@ -384,9 +394,13 @@ let G = {
 let timerIv = null;
 
 function pts()   { return G.ptsBase + G.ptsTime + G.ptsSerie; }
-function hsKey() { return G.mode === 'mc' ? HS_MC : HS_IN; }
+// Highscores are kept per Rechenart; Mal keeps the original keys
+function hsKeyFor(mode,op){ return (mode==='mc'?HS_MC:HS_IN) + (op==='mul'?'':'_'+op); }
+function hsKey() { return hsKeyFor(G.mode, G.op); }
 function getHS() { return parseInt(localStorage.getItem(hsKey()) || '0'); }
 function saveHS(v){ localStorage.setItem(hsKey(), v); }
+const OP_SYM = {mul:'×', div:'÷'};
+const OP_LABEL = {mul:'Mal', div:'Geteilt', both:'Mal & Geteilt'};
 
 // ─── Init ─────────────────────────────────────────────
 window.onload = () => {
@@ -412,12 +426,12 @@ window.onload = () => {
 };
 
 function refreshHS() {
-  document.getElementById('hs-mc').textContent  = localStorage.getItem(HS_MC)  || '0';
-  document.getElementById('hs-inp').textContent = localStorage.getItem(HS_IN) || '0';
+  document.getElementById('hs-mc').textContent  = localStorage.getItem(hsKeyFor('mc',G.op))    || '0';
+  document.getElementById('hs-inp').textContent = localStorage.getItem(hsKeyFor('input',G.op)) || '0';
 }
 function resetHighscores() {
   if (!confirm('Alle Highscores wirklich löschen?')) return;
-  [HS_MC, HS_IN].forEach(k => localStorage.removeItem(k));
+  ['mul','div','both'].forEach(op => ['mc','input'].forEach(m => localStorage.removeItem(hsKeyFor(m,op))));
   refreshHS();
 }
 function updateHSRow() {
@@ -463,32 +477,54 @@ function selectMode(m) {
   document.getElementById('btn-input').classList.toggle('active', m==='input');
 }
 
+function selectOp(o) {
+  G.op = o;
+  ['mul','div','both'].forEach(k => document.getElementById('op-'+k).classList.toggle('active', k===o));
+  document.getElementById('mixed-desc').textContent =
+    o==='mul' ? 'Zufällige Aufgaben aus dem ganzen 1×1 (1–12)' :
+    o==='div' ? 'Zufällige Geteilt-Aufgaben aus dem ganzen 1×1 (1–12)' :
+                'Zufällige Mal- und Geteilt-Aufgaben aus dem ganzen 1×1 (1–12)';
+  refreshHS();
+}
+
 // ─── Helpers ──────────────────────────────────────────
 function rand(a,b){ return Math.floor(Math.random()*(b-a+1))+a; }
 
+// Question: {op, x, y, result}  →  "x op y = result"
+//   mul: x × y = x*y        div: (a*b) ÷ a = b
 function genPair() {
+  const op = G.op==='both' ? (Math.random()<.5?'mul':'div') : G.op;
   let a, b;
   if (G.modus==='mixed') { a=rand(1,12); b=rand(1,12); }
   else {
     const arr=[...G.selectedReihen];
     a=arr[rand(0,arr.length-1)]; b=rand(1,12);
-    if(Math.random()>.5)[a,b]=[b,a];
   }
-  return {a,b,result:a*b};
+  // Reihe + Geteilt: the chosen Reihe is the divisor (a), so no swapping there
+  if (op==='div') {
+    if (G.modus==='mixed' && Math.random()>.5) [a,b]=[b,a];
+    return {op, x:a*b, y:a, result:b};
+  }
+  if (Math.random()>.5) [a,b]=[b,a];
+  return {op, x:a, y:b, result:a*b};
+}
+function pairKey(q) {
+  return q.op==='mul' ? 'mul_'+Math.min(q.x,q.y)+'_'+Math.max(q.x,q.y) : 'div_'+q.x+'_'+q.y;
 }
 function buildFresh() {
   const seen=new Set(), qs=[];
   let tries=0;
   while(qs.length<TOTAL && tries++<1000){
-    const q=genPair(), k=Math.min(q.a,q.b)+'_'+Math.max(q.a,q.b);
+    const q=genPair(), k=pairKey(q);
     if(!seen.has(k)){seen.add(k);qs.push(q);}
   }
   while(qs.length<TOTAL) qs.push(genPair());
   return qs;
 }
-function mcOpts(correct) {
+function mcOpts(correct, op) {
+  const spread = op==='div' ? 5 : 12;
   const s=new Set([correct]); let i=0;
-  while(s.size<4&&i++<400){const v=correct+rand(-12,12);if(v>0&&v!==correct)s.add(v);}
+  while(s.size<4&&i++<400){const v=correct+rand(-spread,spread);if(v>0&&v!==correct)s.add(v);}
   return [...s].sort(()=>Math.random()-.5);
 }
 function tBonus(secs){for(const t of T_BONUS)if(secs<=t.max)return t.pts;return 0;}
@@ -565,14 +601,14 @@ function renderQ(){
   document.getElementById('feedback').className='feedback';
 
   document.getElementById('q-text').innerHTML=
-    `${q.a} <span class="op">×</span> ${q.b} <span class="eq">=</span> <span class="qm">?</span>`;
+    `${q.x} <span class="op">${OP_SYM[q.op]}</span> ${q.y} <span class="eq">=</span> <span class="qm">?</span>`;
 
   if(G.mode==='mc'){
     document.getElementById('mc-area').classList.remove('hidden');
     document.getElementById('input-area').classList.add('hidden');
     const area=document.getElementById('mc-area');
     area.innerHTML='';
-    mcOpts(q.result).forEach(o=>{
+    mcOpts(q.result,q.op).forEach(o=>{
       const b=document.createElement('button');
       b.className='mc-btn';b.textContent=o;
       b.onclick=()=>checkMC(b,o,q);
@@ -655,12 +691,12 @@ function doCorrect(elapsed){
 
 function doWrong(q){
   // In retry round: don't add back to wrongList
-  if(!G.isRetry)G.wrongList.push({a:q.a,b:q.b,result:q.result});
+  if(!G.isRetry)G.wrongList.push({op:q.op,x:q.x,y:q.y,result:q.result});
   G.streak=0;
   document.getElementById('cur-streak').textContent=0;
   const fb=document.getElementById('feedback');
   fb.className='feedback err';
-  fb.textContent=`✗ Falsch — ${q.a} × ${q.b} = ${q.result}`;
+  fb.textContent=`✗ Falsch — ${q.x} ${OP_SYM[q.op]} ${q.y} = ${q.result}`;
 }
 
 function advance(){
@@ -734,10 +770,10 @@ function showResult(){
   if(G.modus==='mixed'&&!G.isRetry){
     if(tot>getHS()){
       saveHS(tot);refreshHS();
-      hsEl.innerHTML=`<div class="info-box info-yellow">🎉 Neuer Highscore (${G.mode==='mc'?'MC':'Eingabe'}): ${tot} Punkte!</div>`;
+      hsEl.innerHTML=`<div class="info-box info-yellow">🎉 Neuer Highscore (${G.mode==='mc'?'MC':'Eingabe'}, ${OP_LABEL[G.op]}): ${tot} Punkte!</div>`;
       spawnConfetti(80);
     } else {
-      hsEl.innerHTML=`<div class="no-hs-note">🏆 Highscore (${G.mode==='mc'?'MC':'Eingabe'}): ${getHS()} Punkte</div>`;
+      hsEl.innerHTML=`<div class="no-hs-note">🏆 Highscore (${G.mode==='mc'?'MC':'Eingabe'}, ${OP_LABEL[G.op]}): ${getHS()} Punkte</div>`;
     }
   } else if(G.modus==='reihe'&&!G.isRetry){
     hsEl.innerHTML=`<div class="no-hs-note">ℹ️ Im Reihen-Modus gibt es keinen Highscore</div>`;
